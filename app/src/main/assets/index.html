@@ -50,6 +50,7 @@ input{width:100%;padding:11px 14px;border-radius:14px;border:1px solid #ffffff22
 <label>API-ключ</label><input id="key" type="password" placeholder="sk-or-…">
 <label>Модель</label><input id="model">
 <label>Адрес API</label><input id="url">
+<button class="row" id="bPc" style="width:100%;margin-top:14px;text-align:center">Мой компьютер (Ollama)</button>
 <button class="row" id="bSave" style="width:100%;margin-top:14px;text-align:center">Сохранить</button></section>
 <script>
 const $=id=>document.getElementById(id);
@@ -99,23 +100,31 @@ $('bMenu').onclick=()=>{
 $('bNew').onclick=()=>{if(busy)return;cur=[];render();closePanels()};
 function openSets(){['key','model','url'].forEach(k=>$(k).value=cfg[k]);panel($('sets'))}
 $('bSet').onclick=openSets;
+$('bPc').onclick=()=>{$('key').value='';$('model').value='qwen2.5-coder:7b';$('url').value='http://192.168.0.10:11434/v1/chat/completions'};
+const waiting={};let reqId=0;
+window.onReply=(id,status,text)=>{waiting[id]({status,text});delete waiting[id]};
+async function request(body){
+  const key=cfg.key;
+  if(window.Android)return new Promise(done=>{waiting[++reqId]=done;Android.post(reqId,cfg.url,key,body)});
+  const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'application/json',...(key&&{Authorization:'Bearer '+key})},body});
+  return {status:r.status,text:await r.text()};
+}
 $('bSave').onclick=()=>{['key','model','url'].forEach(k=>cfg[k]=$(k).value.trim());save('cfg',cfg);closePanels()};
 
 $('form').onsubmit=async e=>{
   e.preventDefault();
   const text=$('task').value.trim();
   if(!text||busy)return;
-  if(!cfg.key)return openSets();
+  if(!cfg.key&&!cfg.url.startsWith('http://'))return openSets();
   busy=true;$('task').value='';
   if(!cur.length){chats.unshift(cur);$('chat').textContent=''}
   const q={role:'user',content:text};cur.push(q);bubble(q);save('chats',chats);
   const wait=el('div','msg ai glass dots');wait.append(el('i'),el('i'),el('i'));$('chat').append(wait);$('chat').scrollTop=1e9;
   try{
-    const r=await fetch(cfg.url,{method:'POST',headers:{'Authorization':'Bearer '+cfg.key,'Content-Type':'application/json'},
-      body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:SYSTEM},...cur]})});
-    const d=await r.json().catch(()=>({}));
+    const r=await request(JSON.stringify({model:cfg.model,messages:[{role:'system',content:SYSTEM},...cur]}));
+    let d={};try{d=JSON.parse(r.text)}catch{}
     const answer=d.choices?.[0]?.message?.content;
-    if(!r.ok||!answer)throw new Error(d.error?.message||'HTTP '+r.status);
+    if(r.status!==200||!answer)throw new Error(d.error?.message||(r.status?'HTTP '+r.status:'нет связи: '+r.text));
     const a={role:'assistant',content:answer};cur.push(a);wait.remove();bubble(a);
   }catch(err){
     wait.remove();cur.pop();if(!cur.length)chats.shift();
