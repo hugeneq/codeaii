@@ -1,0 +1,6 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.hugeneq.codeai'
+    compileSdk 35
+    defaultConfig { applicationId 'com.hugeneq.codeai'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+}
